@@ -1,0 +1,27 @@
+# Runs the Family Docs app next to the euro-office container that already runs on MIRIAM.
+# It doesn't start or change euro-office itself.
+#
+#   1. Copy .env.example to .env and fill it in.
+#   2. docker compose up -d --build
+#   3. Open http://127.0.0.1:5080 on MIRIAM.
+
+services:
+  family-docs:
+    build: .
+    container_name: family-docs
+    restart: unless-stopped
+    ports:
+      # Only reachable from MIRIAM itself until sign-in checks are in place.
+      - "127.0.0.1:5080:8080"
+    volumes:
+      - "${FAMILY_DOCS_DATA:-./data}:/data"
+    environment:
+      EuroOffice__JwtSecret: "${EURO_OFFICE_JWT_SECRET:?Set EURO_OFFICE_JWT_SECRET in .env}"
+      # Where browsers load the editor from.
+      EuroOffice__PublicUrl: "${EURO_OFFICE_PUBLIC_URL:-http://127.0.0.1:8080}"
+      # Where this container downloads saved files from euro-office.
+      EuroOffice__InternalUrl: "http://host.docker.internal:8080"
+      # Where euro-office reaches this app.
+      EuroOffice__AppUrlForEditor: "http://host.docker.internal:5080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

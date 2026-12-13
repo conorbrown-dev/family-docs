@@ -1,0 +1,8 @@
+**/bin
+**/obj
+**/node_modules
+web/dist
+src/FamilyDocs.Api/wwwroot
+data
+.env
+.git
