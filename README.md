@@ -52,11 +52,17 @@ class, not a rewrite.
 Euro-Office should already be running as the `euro-office` container on
 `127.0.0.1:8080` with `JWT_ENABLED=true`.
 
+Euro-Office refuses to download files from private network addresses unless told
+otherwise, and `host.docker.internal` is one. If the editor says it couldn't download
+the document, recreate the container with `-e ALLOW_PRIVATE_IP_ADDRESS=true` added to
+its other settings.
+
 ### With Docker (simplest)
 
 ```powershell
 copy .env.example .env
 notepad .env        # paste the JWT secret and pick the data folder, e.g. E:\FamilyDocs
+                    # save it as plain UTF-8 without a BOM, or Docker misreads the first line
 docker compose up -d --build
 ```
 
