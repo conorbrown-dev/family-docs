@@ -78,8 +78,8 @@ npm install
 npm run dev
 ```
 
-The dev page uses port 5174, not Vite's usual 5173, because the orangecastle tunnel
-already sends a public hostname to port 5173 without a sign-in.
+The dev page uses port 5174, not Vite's usual 5173, because 5173 is already in use
+on MIRIAM.
 
 ### Settings
 

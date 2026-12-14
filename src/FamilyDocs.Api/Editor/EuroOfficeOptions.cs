@@ -2,7 +2,7 @@ namespace FamilyDocs.Api.Editor;
 
 public sealed class EuroOfficeOptions
 {
-    /// <summary>Where browsers reach the document server, e.g. https://office.orangecastle.net.</summary>
+    /// <summary>Where browsers reach the document server, e.g. https://office.example.net.</summary>
     public string PublicUrl { get; set; } = "http://127.0.0.1:8080";
 
     /// <summary>
