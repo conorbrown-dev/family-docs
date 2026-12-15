@@ -21,7 +21,8 @@ ONLYOFFICE Docs) does the editing in the browser, on a computer or a phone.
 - Personal spaces, a shared Family folder and per-document sharing.
 - Restoring an earlier version from the page, creating blank documents, renaming
   and deleting.
-- Nightly backups (a copy at home plus an encrypted copy off-site) and a restore test.
+- Running the backup every night (no scheduled task yet) and sending the encrypted
+  copy off-site (no cloud service chosen yet). See [Backups](#backups).
 - Importing from Google Takeout.
 
 ## How it fits together
@@ -104,6 +105,68 @@ or `.env` for Docker. Never commit the secret.
 
 ```powershell
 dotnet test
+```
+
+## Backups
+
+The library in `E:\FamilyDocs`, including the previous versions in `.versions`, is backed
+up by the scripts in `scripts`. They only read the library. They run in Windows
+PowerShell 5.1, from the repository folder.
+
+### Home copy
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\Backup-FamilyDocs.ps1
+```
+
+Each run makes a new folder `M:\Backups\FamilyDocs\snapshots\<date-time>` with the files
+under `files\` and a `manifest.csv` listing every file's size and SHA-256. The files are
+ordinary copies you can open directly. `backup.log` next to `snapshots` records each run,
+and the script exits with code 1 if it fails. A folder ending in `.partial` is from a
+failed run.
+
+- M: is a separate disk but in the same PC, so this copy doesn't protect against theft,
+  fire or anything that damages the whole machine.
+- Every run is a full copy and nothing is removed. Delete old snapshot folders by hand
+  if they grow too large.
+- The home copy is not encrypted.
+- `.env` and the Euro-Office secret are not backed up.
+
+Use `-Source` and `-Destination` for other folders.
+
+### Restore test
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\Test-FamilyDocsRestore.ps1
+```
+
+This restores the newest snapshot into a new folder under `%TEMP%`, checks every file
+against the SHA-256 in the manifest, and says how the live library differs from the
+backup. It ends with `RESTORE TEST PASSED` or `FAILED` (exit code 1). `-ScratchPath`
+picks another folder, which must be empty. The restored copy is left there; delete it
+when you're done.
+
+### Getting files back
+
+Copy what you need out of a snapshot's `files` folder. To recover the whole library,
+restore into a new, empty folder, check it, and then point `FAMILY_DOCS_DATA` in `.env`
+at that folder. Don't copy over the old library.
+
+### Encrypted off-site copy
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\New-FamilyDocsOffsiteArchive.ps1
+```
+
+This packs the newest snapshot into `M:\Backups\FamilyDocs\offsite\FamilyDocs-<date-time>.7z`,
+encrypted with AES-256 (file names too) using 7-Zip. It asks for a password twice, to
+encrypt and then to test. Keep the password somewhere safe away from this PC: without it
+the archive can't be opened. **It uploads nothing**, and no cloud service is set up yet.
+
+To test restoring an archive (7-Zip asks for the password):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\Test-FamilyDocsRestore.ps1 -Archive M:\Backups\FamilyDocs\offsite\FamilyDocs-<date-time>.7z
 ```
 
 ## License note
