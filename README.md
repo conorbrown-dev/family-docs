@@ -10,6 +10,9 @@ ONLYOFFICE Docs) does the editing in the browser, on a computer or a phone.
 - List the documents in the library folder, newest first, with search.
 - Upload documents (Word, Excel, PowerPoint, OpenDocument, PDF, text, CSV).
 - Open a document in the Euro-Office editor and edit it.
+- Make a blank document, spreadsheet or slides.
+- Rename a document; its earlier versions go with it.
+- Archive a document (see [Archived documents](#archived-documents)).
 - Every save keeps the previous copy in `.versions/<document>/`, so nothing is lost.
 - Download any document.
 - Check Cloudflare Access's signed token on each request, once it is set up
@@ -18,11 +21,22 @@ ONLYOFFICE Docs) does the editing in the browser, on a computer or a phone.
 ## Not done yet
 
 - Personal spaces, a shared Family folder and per-document sharing.
-- Restoring an earlier version from the page, creating blank documents, renaming
-  and deleting.
+- Restoring an earlier version or an archived document from the page, and deleting
+  for good.
 - Sending the encrypted off-site copy to Cloudflare R2 automatically, and a notice
   when a backup fails. See [Backups](#backups).
 - Importing from Google Takeout.
+
+## Archived documents
+
+Archiving takes a document off the list without deleting it. It moves to
+`.archive/<date-time>/` in the library folder (the time is UTC), with its earlier versions
+in `.versions/<document>/` beside it. To bring it back, move the file to the library
+folder, and its versions folder into the library's `.versions`. Backups include the archive.
+
+A document can't be renamed or archived while someone has it open, so that their save
+still has somewhere to go. The app learns this from Euro-Office and forgets it on restart,
+so don't restart it for this while anyone is editing.
 
 ## How it fits together
 

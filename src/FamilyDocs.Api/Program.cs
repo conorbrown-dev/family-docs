@@ -62,6 +62,51 @@ api.MapPost("/documents", async (IFormFile file, IDocumentStore store, Cancellat
     catch (IOException e) { return Results.Conflict(new { error = e.Message }); }
 }).DisableAntiforgery();
 
+api.MapPost("/documents/new", async (NewDocument request, IDocumentStore store, CancellationToken ct) =>
+{
+    var type = request.Type?.ToLowerInvariant() ?? "";
+    if (BlankDocuments.Create(type) is not { } blank)
+        return Results.BadRequest(new { error = "New documents can be docx, xlsx or pptx." });
+    try
+    {
+        using var stream = new MemoryStream(blank);
+        var created = await store.CreateAsync(FileNameFor(request.Name, type), stream, ct);
+        return Results.Created($"/api/documents/{Uri.EscapeDataString(created.Id)}", created);
+    }
+    // The page's name box allows anything, so check before the store drops a folder part.
+    catch (ArgumentException) { return BadName(); }
+    catch (IOException e) { return Results.Conflict(new { error = e.Message }); }
+});
+
+api.MapPost("/documents/{id}/rename", async (string id, RenameDocument request, IDocumentStore store, IEditorService editor, CancellationToken ct) =>
+{
+    var doc = await store.GetAsync(id, ct);
+    if (doc is null) return Results.NotFound();
+    if (editor.IsOpen(id)) return StillOpen();
+    try
+    {
+        return Results.Ok(await store.RenameAsync(id, FileNameFor(request.Name, doc.Extension), ct));
+    }
+    catch (ArgumentException) { return BadName(); }
+    catch (FileNotFoundException) { return Results.NotFound(); }
+    catch (IOException e) { return Results.Conflict(new { error = e.Message }); }
+});
+
+// DELETE takes a document out of the library but keeps it, in .archive. Other sites
+// can't make a family member's browser send a DELETE.
+api.MapDelete("/documents/{id}", async (string id, IDocumentStore store, IEditorService editor, CancellationToken ct) =>
+{
+    if (await store.GetAsync(id, ct) is null) return Results.NotFound();
+    if (editor.IsOpen(id)) return StillOpen();
+    try
+    {
+        await store.ArchiveAsync(id, ct);
+        return Results.NoContent();
+    }
+    catch (FileNotFoundException) { return Results.NotFound(); }
+    catch (IOException) { return Results.Conflict(new { error = "Couldn't archive it just now. Try again." }); }
+});
+
 api.MapGet("/documents/{id}", async (string id, IDocumentStore store, CancellationToken ct) =>
     await store.GetAsync(id, ct) is { } doc ? Results.Ok(doc) : Results.NotFound());
 
@@ -102,5 +147,27 @@ app.MapPost("/editor-callback/{id}", async (string id, HttpContext ctx, IEditorS
 app.MapFallbackToFile("index.html");
 
 app.Run();
+
+// The page sends names without the type; add it unless it was typed anyway.
+// Refuses slashes and colons here, since the store would cut the name off at them.
+static string FileNameFor(string? name, string extension)
+{
+    var trimmed = name?.Trim() ?? "";
+    if (trimmed.EndsWith("." + extension, StringComparison.OrdinalIgnoreCase))
+        trimmed = trimmed[..^(extension.Length + 1)].TrimEnd();
+    if (trimmed.IndexOfAny(['/', '\\', ':']) >= 0) throw new ArgumentException("Bad name.", nameof(name));
+    return $"{trimmed}.{extension}";
+}
+
+static IResult BadName() => Results.BadRequest(new { error = "That name can't be used." });
+
+static IResult StillOpen() => Results.Conflict(new
+{
+    error = "Someone has this document open. Close it, wait a few seconds and try again.",
+});
+
+public sealed record NewDocument(string? Name, string? Type);
+
+public sealed record RenameDocument(string? Name);
 
 public partial class Program;

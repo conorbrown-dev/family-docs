@@ -23,7 +23,9 @@ export interface Me {
   name: string
 }
 
-async function json<T>(response: Response): Promise<T> {
+export type NewType = 'docx' | 'xlsx' | 'pptx'
+
+async function check(response: Response): Promise<Response> {
   if (!response.ok) {
     let message = `${response.status} ${response.statusText}`
     try {
@@ -34,8 +36,15 @@ async function json<T>(response: Response): Promise<T> {
     }
     throw new Error(message)
   }
-  return response.json() as Promise<T>
+  return response
 }
+
+async function json<T>(response: Response): Promise<T> {
+  return (await check(response)).json() as Promise<T>
+}
+
+const post = (url: string, body: unknown) =>
+  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
 const enc = encodeURIComponent
 
@@ -44,6 +53,9 @@ export const api = {
   list: () => fetch('/api/documents').then(json<DocumentInfo[]>),
   versions: (id: string) => fetch(`/api/documents/${enc(id)}/versions`).then(json<DocumentVersion[]>),
   editor: (id: string) => fetch(`/api/documents/${enc(id)}/editor`).then(json<EditorSetup>),
+  create: (name: string, type: NewType) => post('/api/documents/new', { name, type }).then(json<DocumentInfo>),
+  rename: (id: string, name: string) => post(`/api/documents/${enc(id)}/rename`, { name }).then(json<DocumentInfo>),
+  archive: (id: string) => fetch(`/api/documents/${enc(id)}`, { method: 'DELETE' }).then(check),
   downloadUrl: (id: string) => `/api/documents/${enc(id)}/download`,
   upload: (file: File) => {
     const form = new FormData()

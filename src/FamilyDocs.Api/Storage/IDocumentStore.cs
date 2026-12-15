@@ -21,5 +21,14 @@ public interface IDocumentStore
     /// </summary>
     Task<DocumentInfo> SaveNewVersionAsync(string id, Stream content, CancellationToken ct = default);
 
+    /// <summary>
+    /// Renames a document, taking its previous versions with it. The file type can't
+    /// change, and another document is never overwritten.
+    /// </summary>
+    Task<DocumentInfo> RenameAsync(string id, string newFileName, CancellationToken ct = default);
+
+    /// <summary>Takes a document out of the library without deleting it or its versions.</summary>
+    Task ArchiveAsync(string id, CancellationToken ct = default);
+
     Task<IReadOnlyList<DocumentVersion>> ListVersionsAsync(string id, CancellationToken ct = default);
 }

@@ -18,6 +18,9 @@ public interface IEditorService
 
     /// <summary>Handles the editor's call back to the app, saving the document when it's ready.</summary>
     Task<EditorCallbackResult> HandleCallbackAsync(string documentId, JsonObject body, string? authorizationHeader, CancellationToken ct);
+
+    /// <summary>Whether someone has the document open, going by the editor's calls back.</summary>
+    bool IsOpen(string documentId);
 }
 
 public sealed record EditorCallbackResult(bool Accepted, bool Saved, string? Error = null);

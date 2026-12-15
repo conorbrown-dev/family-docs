@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type DocumentInfo } from './api'
+import { api, type DocumentInfo, type NewType } from './api'
+import { Dialog } from './Dialog'
 import { editHref } from './route'
 
 const ACCEPT = '.docx,.xlsx,.pptx,.odt,.ods,.odp,.doc,.xls,.ppt,.rtf,.txt,.csv,.pdf'
@@ -9,6 +10,13 @@ const kindLabel: Record<string, string> = {
   xlsx: 'Spreadsheet', xls: 'Spreadsheet', ods: 'Spreadsheet', csv: 'Spreadsheet',
   pptx: 'Slides', ppt: 'Slides', odp: 'Slides', pdf: 'PDF',
 }
+
+const newLabel: Record<NewType, string> = { docx: 'document', xlsx: 'spreadsheet', pptx: 'slides' }
+
+type Asking =
+  | { kind: 'new'; type: NewType }
+  | { kind: 'rename'; doc: DocumentInfo }
+  | { kind: 'archive'; doc: DocumentInfo }
 
 function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
@@ -25,6 +33,7 @@ export function DocumentList() {
   const [error, setError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [filter, setFilter] = useState('')
+  const [asking, setAsking] = useState<Asking | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const load = useCallback(() => {
@@ -32,6 +41,37 @@ export function DocumentList() {
   }, [])
 
   useEffect(load, [load])
+
+  // A tap anywhere else closes an open menu.
+  useEffect(() => {
+    const close = (e: PointerEvent) => {
+      for (const menu of document.querySelectorAll('details.menu[open]'))
+        if (!menu.contains(e.target as Node)) menu.removeAttribute('open')
+    }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [])
+
+  // Errors are shown by the dialog, which stays open so the name can be fixed.
+  async function onConfirm(name: string) {
+    if (!asking) return
+    if (asking.kind === 'new') {
+      const created = await api.create(name, asking.type)
+      window.location.hash = editHref(created.id)
+      return
+    }
+    if (asking.kind === 'rename') await api.rename(asking.doc.id, name)
+    else await api.archive(asking.doc.id)
+    setError(null)
+    setAsking(null)
+    load()
+  }
+
+  // Closes the menu the button is in, then asks.
+  function ask(next: Asking, button: HTMLElement) {
+    button.closest('details')?.removeAttribute('open')
+    setAsking(next)
+  }
 
   async function onFiles(files: FileList | null) {
     if (!files?.length) return
@@ -59,6 +99,16 @@ export function DocumentList() {
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
+        <details className="menu" name="menu">
+          <summary className="new">New</summary>
+          <div className="menu-items">
+            {(Object.keys(newLabel) as NewType[]).map((type) => (
+              <button key={type} onClick={(e) => ask({ kind: 'new', type }, e.currentTarget)}>
+                New {newLabel[type]}
+              </button>
+            ))}
+          </div>
+        </details>
         <button onClick={() => fileInput.current?.click()} disabled={uploading}>
           {uploading ? 'Uploading…' : 'Upload'}
         </button>
@@ -74,7 +124,7 @@ export function DocumentList() {
 
       {error && <p className="error">{error}</p>}
       {docs === null && !error && <p className="muted">Loading…</p>}
-      {docs?.length === 0 && <p className="muted">No documents yet. Upload one to get started.</p>}
+      {docs?.length === 0 && <p className="muted">No documents yet. Make a new one or upload one.</p>}
 
       <ul className="docs">
         {shown.map((d) => (
@@ -89,12 +139,33 @@ export function DocumentList() {
                 </span>
               </span>
             </a>
-            <a className="download" href={api.downloadUrl(d.id)} download title="Download">
-              ⬇
-            </a>
+            <details className="menu" name="menu">
+              <summary className="more" aria-label={`Actions for ${d.id}`}>⋯</summary>
+              <div className="menu-items">
+                <a href={api.downloadUrl(d.id)} download>Download</a>
+                <button onClick={(e) => ask({ kind: 'rename', doc: d }, e.currentTarget)}>Rename</button>
+                <button onClick={(e) => ask({ kind: 'archive', doc: d }, e.currentTarget)}>Archive</button>
+              </div>
+            </details>
           </li>
         ))}
       </ul>
+
+      {asking?.kind === 'new' && (
+        <Dialog title={`New ${newLabel[asking.type]}`} name="" action="Create" onConfirm={onConfirm} onClose={() => setAsking(null)} />
+      )}
+      {asking?.kind === 'rename' && (
+        <Dialog title={`Rename ${asking.doc.id}`} name={asking.doc.name} action="Rename" onConfirm={onConfirm} onClose={() => setAsking(null)} />
+      )}
+      {asking?.kind === 'archive' && (
+        <Dialog
+          title={`Archive ${asking.doc.id}?`}
+          message="It leaves this list. The file and its earlier versions are kept in the library's .archive folder."
+          action="Archive"
+          onConfirm={onConfirm}
+          onClose={() => setAsking(null)}
+        />
+      )}
     </main>
   )
 }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using FamilyDocs.Api.Security;
 using FamilyDocs.Api.Storage;
@@ -15,12 +16,25 @@ public sealed class EuroOfficeEditorService(
     Hs256Jwt jwt,
     FileLinkSigner links,
     IHttpClientFactory httpFactory,
-    ILogger<EuroOfficeEditorService> log) : IEditorService
+    ILogger<EuroOfficeEditorService> log,
+    TimeProvider? clock = null) : IEditorService
 {
     // Callback statuses from the document server.
+    private const int StatusEditing = 1;
     private const int StatusReadyForSaving = 2;
     private const int StatusSaveError = 3;
+    private const int StatusClosedUnchanged = 4;
     private const int StatusForceSave = 6;
+
+    // In case the call saying a document was closed never arrives.
+    private static readonly TimeSpan OpenTimeout = TimeSpan.FromHours(24);
+
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    // Lost on restart, which only matters for documents left open across it.
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _open = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool IsOpen(string documentId) =>
+        _open.TryGetValue(documentId, out var seen) && _clock.GetUtcNow() - seen < OpenTimeout;
 
     public string ClientScriptUrl => $"{options.PublicUrl.TrimEnd('/')}/web-apps/apps/api/documents/api.js";
 
@@ -83,6 +97,9 @@ public sealed class EuroOfficeEditorService(
         if (status == StatusSaveError)
             log.LogError("The editor reported a save error for {Document}", documentId);
 
+        if (status == StatusEditing) _open[documentId] = _clock.GetUtcNow();
+        if (status is StatusSaveError or StatusClosedUnchanged) _open.TryRemove(documentId, out _);
+
         if (status is not (StatusReadyForSaving or StatusForceSave)) return new EditorCallbackResult(true, false);
 
         if (key != document.EditorKey && status == StatusReadyForSaving)
@@ -103,6 +120,8 @@ public sealed class EuroOfficeEditorService(
         response.EnsureSuccessStatusCode();
         await using var content = await response.Content.ReadAsStreamAsync(ct);
         await store.SaveNewVersionAsync(documentId, content, ct);
+        // Status 2 is the last call for a document; 6 is a save while it stays open.
+        if (status == StatusReadyForSaving) _open.TryRemove(documentId, out _);
 
         log.LogInformation("Saved a new version of {Document} (status {Status})", documentId, status);
         return new EditorCallbackResult(true, true);
