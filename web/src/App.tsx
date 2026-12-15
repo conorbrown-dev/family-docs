@@ -15,7 +15,14 @@ export default function App() {
   return (
     <div className="app">
       <header>
-        <a href="#/" className="brand">Family Docs</a>
+        <a href="#/" className="brand" aria-label="Family Docs, all documents">
+          <span className="mark">
+            <svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true">
+              <path d="M10 54V26l7 5V18l7 5V12h16v11l7-5v13l7-5v28z" fill="currentColor" />
+            </svg>
+          </span>
+          <span>FAMILY<span className="dot">.</span>DOCS</span>
+        </a>
         {route.page === 'edit' && <span className="title">{route.id}</span>}
         {me && <span className="me">{me.name}</span>}
       </header>

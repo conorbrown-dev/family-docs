@@ -92,6 +92,12 @@ export function DocumentList() {
 
   return (
     <main className="list">
+      <section className="hero">
+        <p className="eyebrow">Orange Castle</p>
+        <h1>Our family <em>documents</em>.</h1>
+        <p className="lede">Write, plan and keep track of things together, at home or on the go.</p>
+      </section>
+
       <div className="toolbar">
         <input
           type="search"
@@ -109,7 +115,7 @@ export function DocumentList() {
             ))}
           </div>
         </details>
-        <button onClick={() => fileInput.current?.click()} disabled={uploading}>
+        <button className="secondary" onClick={() => fileInput.current?.click()} disabled={uploading}>
           {uploading ? 'Uploading…' : 'Upload'}
         </button>
         <input
@@ -150,6 +156,11 @@ export function DocumentList() {
           </li>
         ))}
       </ul>
+
+      <footer>
+        <span>Kept at home, part of Orange Castle.</span>
+        <a href="https://orangecastle.net">orangecastle.net</a>
+      </footer>
 
       {asking?.kind === 'new' && (
         <Dialog title={`New ${newLabel[asking.type]}`} name="" action="Create" onConfirm={onConfirm} onClose={() => setAsking(null)} />
