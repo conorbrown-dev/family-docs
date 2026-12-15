@@ -98,7 +98,7 @@ on MIRIAM.
 | `CloudflareAccess:TeamDomain` | The Access team domain, e.g. `yourteam.cloudflareaccess.com` (`CF_ACCESS_TEAM_DOMAIN` in `.env`) | empty |
 | `CloudflareAccess:Audience` | The Access application's Audience (AUD) tag (`CF_ACCESS_AUDIENCE` in `.env`) | empty |
 
-Set them in `appsettings.Local.json`, environment variables (`EuroOffice__PublicUrl`)
+Set them with environment variables (`EuroOffice__PublicUrl`)
 or `.env` for Docker. Never commit the secret.
 
 ## Sign-in check
