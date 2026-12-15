@@ -153,6 +153,14 @@ dialog input, dialog select {
   width: 100%; padding: 0.6rem 0.9rem; border: 1px solid var(--line2); border-radius: 10px;
   background: var(--bg); color: var(--text); font: inherit;
 }
+dialog p { color: var(--muted); line-height: 1.45; }
+dialog a { color: var(--orange); }
+dialog label { display: block; margin: 0.75rem 0; color: var(--muted); font-size: 0.9rem; }
+dialog label input { margin-top: 0.35rem; }
+dialog input[type='file'] { padding: 0.5rem; }
+dialog.import { width: min(32rem, calc(100vw - 2rem)); }
+.skipped { max-height: 14rem; overflow: auto; margin: 0; padding-left: 1.1rem; font-size: 0.85rem; overflow-wrap: anywhere; }
+.skipped li { margin-bottom: 0.3rem; }
 dialog .actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem; }
 
 .editor { flex: 1; min-height: 0; }

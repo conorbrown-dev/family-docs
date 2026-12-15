@@ -34,6 +34,24 @@ export interface Me {
   name: string
 }
 
+export interface ImportResult {
+  folder: string
+  imported: number
+  alreadyThere: number
+  foldersMade: number
+  skippedCount: number
+  skipped: { path: string; reason: string }[]
+}
+
+export interface ImportJob {
+  id: string
+  status: 'running' | 'done' | 'failed'
+  filesDone: number
+  filesTotal: number
+  result: ImportResult | null
+  error: string | null
+}
+
 export type NewType = 'docx' | 'xlsx' | 'pptx'
 
 async function check(response: Response): Promise<Response> {
@@ -75,6 +93,23 @@ export const api = {
     post('/api/documents/new', { name, type, folder }).then(json<DocumentInfo>),
   rename: (id: string, name: string) => post(`/api/documents/${enc(id)}/rename`, { name }).then(json<DocumentInfo>),
   archive: (id: string) => fetch(`/api/documents/${enc(id)}`, { method: 'DELETE' }).then(check),
+  importGoogle: (zip: File, parent: string, name: string) =>
+    fetch(`/api/import/google?parent=${enc(parent)}&name=${enc(name)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/zip' },
+      body: zip,
+    }).then(json<ImportResult>),
+  startUpload: () => fetch('/api/import/uploads', { method: 'POST' }).then(json<{ id: string }>),
+  sendPiece: (id: string, offset: number, piece: Blob) =>
+    fetch(`/api/import/uploads/${enc(id)}?offset=${offset}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: piece,
+    }).then(json<{ received: number }>),
+  finishUpload: (id: string, parent: string, name: string) =>
+    fetch(`/api/import/uploads/${enc(id)}/finish?parent=${enc(parent)}&name=${enc(name)}`, { method: 'POST' })
+      .then(json<ImportJob>),
+  importJob: (id: string) => fetch(`/api/import/jobs/${enc(id)}`).then(json<ImportJob>),
   downloadUrl: (id: string) => `/api/documents/${enc(id)}/download`,
   upload: (file: File, folder: string) => {
     const form = new FormData()

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using FamilyDocs.Api.Editor;
+using FamilyDocs.Api.Import;
 using FamilyDocs.Api.Security;
 using FamilyDocs.Api.Storage;
 using Microsoft.AspNetCore.Http.Features;
@@ -24,6 +25,8 @@ builder.Services.AddSingleton<IDocumentStore, FileSystemDocumentStore>();
 builder.Services.AddSingleton(new Hs256Jwt(jwtSecret));
 builder.Services.AddSingleton(sp => new FileLinkSigner(jwtSecret, sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddSingleton<IEditorService, EuroOfficeEditorService>();
+builder.Services.AddSingleton<GoogleImporter>();
+builder.Services.AddSingleton<ImportJobs>();
 builder.Services.AddHttpClient("euro-office", c => c.Timeout = TimeSpan.FromMinutes(2));
 builder.Services.AddProblemDetails();
 builder.Services.AddSingleton(accessOptions);
@@ -136,6 +139,74 @@ api.MapPost("/documents/{id}/move", async (string id, MoveDocument request, IDoc
     catch (DirectoryNotFoundException e) { return Results.NotFound(new { error = e.Message }); }
     catch (IOException e) { return Results.Conflict(new { error = e.Message }); }
 });
+
+// Brings in a zip from Google: a Takeout of Drive or a folder downloaded from Drive.
+// The body is the zip itself. Requiring a zip content type means another site can't
+// send one from a family member's browser without the browser asking first.
+api.MapPost("/import/google", async (HttpContext ctx, string? parent, string? name,
+    GoogleImporter importer, FileSystemDocumentStoreOptions options, CancellationToken ct) =>
+{
+    var type = ctx.Request.ContentType?.Split(';')[0].Trim().ToLowerInvariant();
+    if (type is not ("application/zip" or "application/x-zip-compressed" or "application/octet-stream"))
+        return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+
+    // Kept on the library's own disk while it unpacks, and gone afterwards.
+    var holding = Path.Combine(Path.GetFullPath(options.Root), ".import");
+    Directory.CreateDirectory(holding);
+    var temp = Path.Combine(holding, Guid.NewGuid().ToString("N") + ".zip");
+    try
+    {
+        await using var zip = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
+            81920, FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        await ctx.Request.Body.CopyToAsync(zip, ct);
+        zip.Position = 0;
+        var allowed = new HashSet<string>(options.AllowedExtensions, StringComparer.OrdinalIgnoreCase);
+        var result = await importer.ImportZipAsync(zip, parent ?? "", string.IsNullOrWhiteSpace(name) ? "From Google" : name, allowed, ct);
+        return Results.Ok(result);
+    }
+    catch (InvalidDataException e)
+    {
+        return Results.BadRequest(new { error = e.Message.StartsWith("That zip") ? e.Message : "That file isn't a zip that can be read." });
+    }
+    catch (DirectoryNotFoundException e) { return Results.NotFound(new { error = e.Message }); }
+    catch (ArgumentException e) { return Results.BadRequest(new { error = e.Message }); }
+    catch (IOException e) { return Results.Conflict(new { error = e.Message }); }
+    finally
+    {
+        if (File.Exists(temp)) File.Delete(temp);
+    }
+}).WithMetadata(new RequestSizeLimitAttribute(GoogleImporter.MaxZipBytes));
+
+// The same import for a big zip, sent in pieces through Cloudflare: start, send each
+// piece with its offset, then finish and ask how it's going.
+api.MapPost("/import/uploads", (ImportJobs jobs) => Results.Ok(new { id = jobs.StartUpload() }));
+
+api.MapPut("/import/uploads/{id}", async (string id, long offset, HttpContext ctx, ImportJobs jobs, CancellationToken ct) =>
+{
+    if (ctx.Request.ContentType?.Split(';')[0].Trim() != "application/octet-stream")
+        return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+    try
+    {
+        return Results.Ok(new { received = await jobs.AppendAsync(id, offset, ctx.Request.Body, ct) });
+    }
+    catch (FileNotFoundException) { return Results.NotFound(); }
+    catch (InvalidOperationException e) { return Results.Conflict(new { error = e.Message }); }
+    catch (InvalidDataException e) { return Results.BadRequest(new { error = e.Message }); }
+}).WithMetadata(new RequestSizeLimitAttribute(100L * 1024 * 1024));
+
+api.MapPost("/import/uploads/{id}/finish", (string id, string? parent, string? name,
+    ImportJobs jobs, FileSystemDocumentStoreOptions options) =>
+{
+    try
+    {
+        var allowed = new HashSet<string>(options.AllowedExtensions, StringComparer.OrdinalIgnoreCase);
+        return Results.Ok(jobs.Finish(id, parent ?? "", string.IsNullOrWhiteSpace(name) ? "From Google" : name, allowed));
+    }
+    catch (FileNotFoundException) { return Results.NotFound(); }
+});
+
+api.MapGet("/import/jobs/{id}", (string id, ImportJobs jobs) =>
+    jobs.Get(id) is { } job ? Results.Ok(job) : Results.NotFound());
 
 // DELETE takes a document out of the library but keeps it, in .archive. Other sites
 // can't make a family member's browser send a DELETE.

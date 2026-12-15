@@ -25,6 +25,8 @@ ONLYOFFICE Docs) does the editing in the browser, on a computer or a phone.
 
 ## Not done yet
 
+- Importing straight from Google Drive with a Google sign-in (for now, import a Takeout or Drive download zip).
+
 - Personal spaces, a shared Family folder and per-document sharing.
 - Restoring an earlier version or an archived document from the page, and deleting
   for good.
@@ -54,6 +56,32 @@ API: `GET /api/folders`; `POST /api/folders` with `{ parent, name }`;
 `POST /api/folders/rename` with `{ path, name }`; `POST /api/folders/move` with
 `{ path, parent }`; `DELETE /api/folders?path=…`; `POST /api/documents/{id}/move` with
 `{ folder }`. New and uploaded documents take an optional `folder`.
+
+## Importing from Google
+
+New → **Import from Google…** brings Google Docs, Sheets and Slides in as Word, Excel and PowerPoint files,
+keeping Drive's folders. Nothing in Google changes.
+
+1. Get a zip from Google, either way:
+   - **Everything:** at takeout.google.com, choose *Deselect all*, tick only **Drive**, open *Multiple formats*
+     and pick DOCX for Documents, XLSX for Spreadsheets and PPTX for Presentations. Pick the 50 GB zip size so
+     there are as few zips as possible. Google emails the download links when it's ready.
+   - **One folder:** in Drive, right-click a folder and choose *Download*. Drive converts the Google files for you.
+2. In Family Docs, open the folder to import into, choose New → Import from Google…, give the import a folder
+   name (default *From Google*) and pick the zip. Repeat with the same folder name for each zip of a Takeout.
+
+How it behaves:
+
+- Drive's folders become Family Docs folders inside the import folder. "Takeout/Drive" and "My Drive" are dropped.
+- A file that's already there with the same name is left alone, so a zip can be imported twice safely.
+- Only Word, Excel, PowerPoint and OpenDocument files come in. Photos, PDFs and other files are skipped and listed.
+- Names are made safe for Windows (`What now?` becomes `What now_`).
+- The page sends the zip in 50 MB pieces, because Cloudflare takes at most 100 MB in one request, and the import
+  then runs on the server while the page shows progress. Leftover pieces in `.import` are removed after a day.
+- Limits: 500 MB per file, 50 GB and 100,000 entries per zip.
+
+The API also takes a whole zip in one request (`POST /api/import/google?parent=&name=`), for scripts on the home
+computer itself.
 
 ## Archived documents
 

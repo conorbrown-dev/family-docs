@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type DocumentInfo, type FolderInfo, type NewType } from './api'
 import { Dialog } from './Dialog'
+import { ImportDialog } from './ImportDialog'
 import { editHref, folderHref } from './route'
 
 const ACCEPT = '.docx,.xlsx,.pptx,.odt,.ods,.odp,.doc,.xls,.ppt,.rtf,.txt,.csv,.pdf'
@@ -18,6 +19,7 @@ const TOP = 'All documents'
 type Asking =
   | { kind: 'new'; type: NewType }
   | { kind: 'newFolder' }
+  | { kind: 'import' }
   | { kind: 'rename'; doc: DocumentInfo }
   | { kind: 'move'; doc: DocumentInfo }
   | { kind: 'archive'; doc: DocumentInfo }
@@ -84,6 +86,7 @@ export function DocumentList({ folder }: { folder: string }) {
         return
       }
       case 'newFolder': await api.createFolder(folder, value); break
+      case 'import': return
       case 'rename': await api.rename(asking.doc.id, value); break
       case 'move': await api.move(asking.doc.id, value); break
       case 'archive': await api.archive(asking.doc.id); break
@@ -182,6 +185,7 @@ export function DocumentList({ folder }: { folder: string }) {
                 New {newLabel[type]}
               </button>
             ))}
+            <button onClick={(e) => ask({ kind: 'import' }, e.currentTarget)} disabled={missing}>Import from Google…</button>
           </div>
         </details>
         <button className="secondary" onClick={() => fileInput.current?.click()} disabled={uploading || missing}>
@@ -289,6 +293,7 @@ export function DocumentList({ folder }: { folder: string }) {
           onClose={() => setAsking(null)}
         />
       )}
+      {asking?.kind === 'import' && <ImportDialog parent={folder} onDone={load} onClose={() => setAsking(null)} />}
       {asking?.kind === 'rename' && (
         <Dialog title={`Rename ${asking.doc.fileName}`} name={asking.doc.name} action="Rename" onConfirm={onConfirm} onClose={() => setAsking(null)} />
       )}
