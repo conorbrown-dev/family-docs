@@ -12,12 +12,11 @@ ONLYOFFICE Docs) does the editing in the browser, on a computer or a phone.
 - Open a document in the Euro-Office editor and edit it.
 - Every save keeps the previous copy in `.versions/<document>/`, so nothing is lost.
 - Download any document.
+- Check Cloudflare Access's signed token on each request, once it is set up
+  (see [Sign-in check](#sign-in-check)).
 
 ## Not done yet
 
-- **Sign-in checks.** The app reads the email that Cloudflare Access adds to each
-  request but doesn't yet verify Access's signed token (`Cf-Access-Jwt-Assertion`).
-  Until it does, keep the app on `127.0.0.1` and off the tunnel.
 - Personal spaces, a shared Family folder and per-document sharing.
 - Restoring an earlier version from the page, creating blank documents, renaming
   and deleting.
@@ -96,9 +95,34 @@ on MIRIAM.
 | `EuroOffice:PublicUrl` | Where browsers load the editor | `http://127.0.0.1:8080` |
 | `EuroOffice:InternalUrl` | Where the app downloads saved files from Euro-Office | `http://127.0.0.1:8080` |
 | `EuroOffice:AppUrlForEditor` | Where Euro-Office reaches the app | `http://host.docker.internal:5080` |
+| `CloudflareAccess:TeamDomain` | The Access team domain, e.g. `yourteam.cloudflareaccess.com` (`CF_ACCESS_TEAM_DOMAIN` in `.env`) | empty |
+| `CloudflareAccess:Audience` | The Access application's Audience (AUD) tag (`CF_ACCESS_AUDIENCE` in `.env`) | empty |
 
 Set them in `appsettings.Local.json`, environment variables (`EuroOffice__PublicUrl`)
 or `.env` for Docker. Never commit the secret.
+
+## Sign-in check
+
+Set both `CloudflareAccess` settings **before** putting the app on the tunnel. In the
+Cloudflare Zero Trust dashboard, the team domain is under the team's settings and the
+Audience (AUD) tag is on the Access application's overview.
+
+With both set, every request except the two below needs a `Cf-Access-Jwt-Assertion`
+header that is signed by the team's keys (read from
+`https://<team domain>/cdn-cgi/access/certs`), issued by that team, meant for that
+application and not expired. Anything else gets `401`. The family member's name comes
+from the email in that token. This includes opening http://127.0.0.1:5080 directly on
+MIRIAM: go through the Access address instead. The app needs to reach Cloudflare to
+fetch the keys, and refuses everyone until it has them.
+
+With both empty, there is no sign-in check, everyone on MIRIAM is "Family", and
+requests that arrive through Cloudflare get `403`. Setting only one stops the app at
+startup.
+
+`/editor-files` and `/editor-callback` never need an Access token. Euro-Office calls
+them directly, and each checks its own signature (the expiring file link and the
+`JWT_SECRET` token). Keep `EuroOffice:AppUrlForEditor` pointing at the app directly,
+not at the Access address.
 
 ## Tests
 

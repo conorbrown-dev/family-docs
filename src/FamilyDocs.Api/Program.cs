@@ -13,6 +13,8 @@ builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = MaxUploadByt
 var storageOptions = builder.Configuration.GetSection("Storage").Get<FileSystemDocumentStoreOptions>() ?? new();
 var editorOptions = builder.Configuration.GetSection("EuroOffice").Get<EuroOfficeOptions>() ?? new();
 var jwtSecret = editorOptions.ResolveJwtSecret();
+var accessOptions = builder.Configuration.GetSection("CloudflareAccess").Get<CloudflareAccessOptions>() ?? new();
+accessOptions.Validate();
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(storageOptions);
@@ -23,9 +25,19 @@ builder.Services.AddSingleton(sp => new FileLinkSigner(jwtSecret, sp.GetRequired
 builder.Services.AddSingleton<IEditorService, EuroOfficeEditorService>();
 builder.Services.AddHttpClient("euro-office", c => c.Timeout = TimeSpan.FromMinutes(2));
 builder.Services.AddProblemDetails();
+builder.Services.AddSingleton(accessOptions);
+builder.Services.AddSingleton<AccessSigningKeys>();
+builder.Services.AddSingleton<AccessTokenValidator>();
+builder.Services.AddHttpClient(AccessSigningKeys.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10));
 
 var app = builder.Build();
 
+if (!accessOptions.IsConfigured)
+    app.Logger.LogWarning(
+        "Cloudflare Access isn't set up, so there is no sign-in check. Keep the app on 127.0.0.1.");
+
+// Before the static files, so the page itself needs a token too.
+app.UseMiddleware<AccessMiddleware>();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
@@ -76,7 +88,7 @@ app.MapGet("/editor-files/{id}", async (string id, long expires, string? sig, Fi
     return await store.OpenReadAsync(id, ct) is { } stream
         ? Results.File(stream, "application/octet-stream", id)
         : Results.NotFound();
-});
+}).WithMetadata(new SkipAccessCheck());
 
 // Called by the document server when a document changes. Protected by the editor's JWT.
 app.MapPost("/editor-callback/{id}", async (string id, HttpContext ctx, IEditorService editor, CancellationToken ct) =>
@@ -85,7 +97,7 @@ app.MapPost("/editor-callback/{id}", async (string id, HttpContext ctx, IEditorS
     var result = await editor.HandleCallbackAsync(id, body, ctx.Request.Headers.Authorization, ct);
     // The document server expects {"error":0} when all is well.
     return Results.Json(new { error = result.Accepted ? 0 : 1 });
-}).DisableAntiforgery();
+}).DisableAntiforgery().WithMetadata(new SkipAccessCheck());
 
 app.MapFallbackToFile("index.html");
 
