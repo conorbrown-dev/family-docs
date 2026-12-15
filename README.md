@@ -22,7 +22,7 @@ ONLYOFFICE Docs) does the editing in the browser, on a computer or a phone.
 - Restoring an earlier version from the page, creating blank documents, renaming
   and deleting.
 - Running the backup every night (no scheduled task yet) and sending the encrypted
-  copy off-site (no cloud service chosen yet). See [Backups](#backups).
+  copy off-site (to Cloudflare R2, not set up yet). See [Backups](#backups).
 - Importing from Google Takeout.
 
 ## How it fits together
@@ -161,7 +161,7 @@ powershell -ExecutionPolicy Bypass -File scripts\New-FamilyDocsOffsiteArchive.ps
 This packs the newest snapshot into `M:\Backups\FamilyDocs\offsite\FamilyDocs-<date-time>.7z`,
 encrypted with AES-256 (file names too) using 7-Zip. It asks for a password twice, to
 encrypt and then to test. Keep the password somewhere safe away from this PC: without it
-the archive can't be opened. **It uploads nothing**, and no cloud service is set up yet.
+the archive can't be opened. **It uploads nothing**, and Cloudflare R2, the chosen off-site home, isn't set up yet.
 
 To test restoring an archive (7-Zip asks for the password):
 
