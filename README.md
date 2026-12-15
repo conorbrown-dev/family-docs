@@ -20,8 +20,8 @@ ONLYOFFICE Docs) does the editing in the browser, on a computer or a phone.
 - Personal spaces, a shared Family folder and per-document sharing.
 - Restoring an earlier version from the page, creating blank documents, renaming
   and deleting.
-- Running the backup every night (no scheduled task yet) and sending the encrypted
-  copy off-site (to Cloudflare R2, not set up yet). See [Backups](#backups).
+- Sending the encrypted off-site copy to Cloudflare R2 automatically, and a notice
+  when a backup fails. See [Backups](#backups).
 - Importing from Google Takeout.
 
 ## How it fits together
@@ -158,6 +158,15 @@ failed run.
 
 Use `-Source` and `-Destination` for other folders.
 
+### Nightly run
+
+The Windows scheduled task `Family Docs Backup` makes the home copy at 2:00 AM every day.
+It runs only while its user is signed in to Windows; a missed run happens later, once it
+can. It runs a copy of the scripts in `C:\Users\carll\family-docs-backup`, so that
+switching branches here doesn't affect it. After changing `Backup-FamilyDocs.ps1` or
+`FamilyDocsBackup.Common.ps1`, copy both there again. Nothing sends a notice when it
+fails: check `M:\Backups\FamilyDocs\backup.log` or the task's last result.
+
 ### Restore test
 
 ```powershell
@@ -185,7 +194,12 @@ powershell -ExecutionPolicy Bypass -File scripts\New-FamilyDocsOffsiteArchive.ps
 This packs the newest snapshot into `M:\Backups\FamilyDocs\offsite\FamilyDocs-<date-time>.7z`,
 encrypted with AES-256 (file names too) using 7-Zip. It asks for a password twice, to
 encrypt and then to test. Keep the password somewhere safe away from this PC: without it
-the archive can't be opened. **It uploads nothing**, and Cloudflare R2, the chosen off-site home, isn't set up yet.
+the archive can't be opened.
+
+The script uploads nothing. The off-site copies go by hand into the `family-docs-backup`
+bucket in Cloudflare R2: upload the `.7z` file from the R2 page of the Cloudflare
+dashboard. The nightly task doesn't do this, so repeat it after important changes. To
+check an upload, download the file again and test it as below.
 
 To test restoring an archive (7-Zip asks for the password):
 
