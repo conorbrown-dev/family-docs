@@ -26,13 +26,11 @@ ONLYOFFICE Docs) does the editing in the browser, on a computer or a phone.
 ## Not done yet
 
 - Importing straight from Google Drive with a Google sign-in (for now, import a Takeout or Drive download zip).
-
 - Personal spaces, a shared Family folder and per-document sharing.
 - Restoring an earlier version or an archived document from the page, and deleting
   for good.
 - Sending the encrypted off-site copy to Cloudflare R2 automatically, and a notice
   when a backup fails. See [Backups](#backups).
-- Importing from Google Takeout.
 
 ## Folders
 
