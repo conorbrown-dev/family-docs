@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 
-export type Route = { page: 'list' } | { page: 'edit'; id: string }
+/** A folder is a path like "Finances/Taxes", or "" for the top of the library. */
+export type Route = { page: 'list'; folder: string } | { page: 'edit'; id: string }
 
 function parse(hash: string): Route {
-  const match = hash.match(/^#\/edit\/(.+)$/)
-  return match ? { page: 'edit', id: decodeURIComponent(match[1]) } : { page: 'list' }
+  const edit = hash.match(/^#\/edit\/(.+)$/)
+  if (edit) return { page: 'edit', id: decodeURIComponent(edit[1]) }
+  const folder = hash.match(/^#\/folder\/(.+)$/)
+  return { page: 'list', folder: folder ? decodeURIComponent(folder[1]) : '' }
 }
 
 export function useRoute(): Route {
@@ -18,3 +21,5 @@ export function useRoute(): Route {
 }
 
 export const editHref = (id: string) => `#/edit/${encodeURIComponent(id)}`
+
+export const folderHref = (folder: string) => (folder ? `#/folder/${encodeURIComponent(folder)}` : '#/')

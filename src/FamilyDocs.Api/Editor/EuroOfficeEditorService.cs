@@ -51,7 +51,7 @@ public sealed class EuroOfficeEditorService(
             {
                 ["fileType"] = document.Extension,
                 ["key"] = document.EditorKey,
-                ["title"] = document.Id,
+                ["title"] = string.IsNullOrEmpty(document.FileName) ? document.Id : document.FileName,
                 ["url"] = $"{appUrl}/editor-files/{encodedId}?expires={expires}&sig={signature}",
                 ["permissions"] = new JsonObject { ["edit"] = true, ["download"] = true, ["print"] = true },
             },

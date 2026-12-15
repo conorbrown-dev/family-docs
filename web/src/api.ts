@@ -5,6 +5,17 @@ export interface DocumentInfo {
   sizeBytes: number
   modifiedUtc: string
   versionCount: number
+  /** Its folder, like "Finances/Taxes", or "" for the top of the library. */
+  folder: string
+  fileName: string
+}
+
+export interface FolderInfo {
+  /** Like "Finances/Taxes". */
+  path: string
+  name: string
+  /** The folder it's in, or "" for the top of the library. */
+  parent: string
 }
 
 export interface DocumentVersion {
@@ -51,14 +62,23 @@ const enc = encodeURIComponent
 export const api = {
   me: () => fetch('/api/me').then(json<Me>),
   list: () => fetch('/api/documents').then(json<DocumentInfo[]>),
+  get: (id: string) => fetch(`/api/documents/${enc(id)}`).then(json<DocumentInfo>),
+  folders: () => fetch('/api/folders').then(json<FolderInfo[]>),
+  createFolder: (parent: string, name: string) => post('/api/folders', { parent, name }).then(json<FolderInfo>),
+  renameFolder: (path: string, name: string) => post('/api/folders/rename', { path, name }).then(json<FolderInfo>),
+  moveFolder: (path: string, parent: string) => post('/api/folders/move', { path, parent }).then(json<FolderInfo>),
+  deleteFolder: (path: string) => fetch(`/api/folders?path=${enc(path)}`, { method: 'DELETE' }).then(check),
+  move: (id: string, folder: string) => post(`/api/documents/${enc(id)}/move`, { folder }).then(json<DocumentInfo>),
   versions: (id: string) => fetch(`/api/documents/${enc(id)}/versions`).then(json<DocumentVersion[]>),
   editor: (id: string) => fetch(`/api/documents/${enc(id)}/editor`).then(json<EditorSetup>),
-  create: (name: string, type: NewType) => post('/api/documents/new', { name, type }).then(json<DocumentInfo>),
+  create: (name: string, type: NewType, folder: string) =>
+    post('/api/documents/new', { name, type, folder }).then(json<DocumentInfo>),
   rename: (id: string, name: string) => post(`/api/documents/${enc(id)}/rename`, { name }).then(json<DocumentInfo>),
   archive: (id: string) => fetch(`/api/documents/${enc(id)}`, { method: 'DELETE' }).then(check),
   downloadUrl: (id: string) => `/api/documents/${enc(id)}/download`,
-  upload: (file: File) => {
+  upload: (file: File, folder: string) => {
     const form = new FormData()
+    form.append('folder', folder)
     form.append('file', file)
     return fetch('/api/documents', { method: 'POST', body: form }).then(json<DocumentInfo>)
   },

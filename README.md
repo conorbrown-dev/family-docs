@@ -7,13 +7,18 @@ ONLYOFFICE Docs) does the editing in the browser, on a computer or a phone.
 
 ## What works now
 
-- List the documents in the library folder, newest first, with search.
-- Upload documents (Word, Excel, PowerPoint, OpenDocument, PDF, text, CSV).
+- Folders: make them, put folders inside folders, rename them, move them, and remove
+  empty ones (see [Folders](#folders)).
+- Browse the library folder by folder, newest documents first, with a search that
+  looks in every folder.
+- Upload documents (Word, Excel, PowerPoint, OpenDocument, PDF, text, CSV) into the
+  folder you're looking at.
+- Move a document to another folder; its earlier versions go with it.
 - Open a document in the Euro-Office editor and edit it.
 - Make a blank document, spreadsheet or slides.
 - Rename a document; its earlier versions go with it.
 - Archive a document (see [Archived documents](#archived-documents)).
-- Every save keeps the previous copy in `.versions/<document>/`, so nothing is lost.
+- Every save keeps the previous copy in `.versions/<folders>/<document>/`, so nothing is lost.
 - Download any document.
 - Check Cloudflare Access's signed token on each request, once it is set up
   (see [Sign-in check](#sign-in-check)).
@@ -27,12 +32,36 @@ ONLYOFFICE Docs) does the editing in the browser, on a computer or a phone.
   when a backup fails. See [Backups](#backups).
 - Importing from Google Takeout.
 
+## Folders
+
+Folders are ordinary folders inside the library folder, so `E:\FamilyDocs\Finances\Taxes`
+is the Finances › Taxes folder on the page. Folders made in File Explorer show up too.
+Anything whose name starts with a dot is hidden, at any depth.
+
+- A document's id is its folders and file name joined by `|`, like
+  `Finances|Taxes|Return.xlsx`, since no Windows name can hold `|`. Folder paths in the
+  API use `/`, like `Finances/Taxes`.
+- Earlier versions follow the same folders under `.versions`, so moving or renaming a
+  document or a folder moves its versions too.
+- A folder can only be removed when nothing at all is in it, hidden files included, so
+  removing a folder never deletes a document.
+- A folder name can't end in a document type (like `.docx`), a dot or a space, and the
+  names Windows reserves (`CON`, `NUL` and so on) are refused.
+- A document can't be moved, and a folder holding one can't be renamed or moved, while
+  someone has that document open.
+
+API: `GET /api/folders`; `POST /api/folders` with `{ parent, name }`;
+`POST /api/folders/rename` with `{ path, name }`; `POST /api/folders/move` with
+`{ path, parent }`; `DELETE /api/folders?path=…`; `POST /api/documents/{id}/move` with
+`{ folder }`. New and uploaded documents take an optional `folder`.
+
 ## Archived documents
 
 Archiving takes a document off the list without deleting it. It moves to
-`.archive/<date-time>/` in the library folder (the time is UTC), with its earlier versions
-in `.versions/<document>/` beside it. To bring it back, move the file to the library
-folder, and its versions folder into the library's `.versions`. Backups include the archive.
+`.archive/<date-time>/` in the library folder (the time is UTC), inside the same folders it
+was in, with its earlier versions in `.versions/<folders>/<document>/` beside it. To bring
+it back, move the file to its folder in the library, and its versions folder to the same
+place under the library's `.versions`. Backups include the archive.
 
 A document can't be renamed or archived while someone has it open, so that their save
 still has somewhere to go. The app learns this from Euro-Office and forgets it on restart,

@@ -3,6 +3,7 @@ using FamilyDocs.Api.Editor;
 using FamilyDocs.Api.Security;
 using FamilyDocs.Api.Storage;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -50,15 +51,44 @@ api.MapGet("/me", (HttpContext ctx) => FamilyMemberResolver.Resolve(ctx, "Family
 api.MapGet("/documents", async (IDocumentStore store, CancellationToken ct) =>
     Results.Ok(await store.ListAsync(ct)));
 
-api.MapPost("/documents", async (IFormFile file, IDocumentStore store, CancellationToken ct) =>
+api.MapGet("/folders", async (IDocumentStore store, CancellationToken ct) =>
+    Results.Ok(await store.ListFoldersAsync(ct)));
+
+api.MapPost("/folders", (NewFolder request, IDocumentStore store, CancellationToken ct) =>
+    FolderResult(async () => Results.Created("/api/folders", await store.CreateFolderAsync(request.Parent ?? "", request.Name ?? "", ct))));
+
+api.MapPost("/folders/rename", (RenameFolder request, IDocumentStore store, IEditorService editor, CancellationToken ct) =>
+    FolderResult(async () =>
+    {
+        if (await AnyOpenIn(request.Path, store, editor, ct)) return StillOpenIn();
+        return Results.Ok(await store.RenameFolderAsync(request.Path ?? "", request.Name ?? "", ct));
+    }));
+
+api.MapPost("/folders/move", (MoveFolder request, IDocumentStore store, IEditorService editor, CancellationToken ct) =>
+    FolderResult(async () =>
+    {
+        if (await AnyOpenIn(request.Path, store, editor, ct)) return StillOpenIn();
+        return Results.Ok(await store.MoveFolderAsync(request.Path ?? "", request.Parent ?? "", ct));
+    }));
+
+// Only an empty folder goes, so this never deletes a document.
+api.MapDelete("/folders", (string? path, IDocumentStore store, CancellationToken ct) =>
+    FolderResult(async () =>
+    {
+        await store.DeleteFolderAsync(path ?? "", ct);
+        return Results.NoContent();
+    }));
+
+api.MapPost("/documents", async (IFormFile file, [FromForm] string? folder, IDocumentStore store, CancellationToken ct) =>
 {
     try
     {
         await using var stream = file.OpenReadStream();
-        var created = await store.CreateAsync(file.FileName, stream, ct);
+        var created = await store.CreateAsync(folder ?? "", file.FileName, stream, ct);
         return Results.Created($"/api/documents/{Uri.EscapeDataString(created.Id)}", created);
     }
     catch (ArgumentException e) { return Results.BadRequest(new { error = e.Message }); }
+    catch (DirectoryNotFoundException e) { return Results.NotFound(new { error = e.Message }); }
     catch (IOException e) { return Results.Conflict(new { error = e.Message }); }
 }).DisableAntiforgery();
 
@@ -70,11 +100,12 @@ api.MapPost("/documents/new", async (NewDocument request, IDocumentStore store, 
     try
     {
         using var stream = new MemoryStream(blank);
-        var created = await store.CreateAsync(FileNameFor(request.Name, type), stream, ct);
+        var created = await store.CreateAsync(request.Folder ?? "", FileNameFor(request.Name, type), stream, ct);
         return Results.Created($"/api/documents/{Uri.EscapeDataString(created.Id)}", created);
     }
     // The page's name box allows anything, so check before the store drops a folder part.
     catch (ArgumentException) { return BadName(); }
+    catch (DirectoryNotFoundException e) { return Results.NotFound(new { error = e.Message }); }
     catch (IOException e) { return Results.Conflict(new { error = e.Message }); }
 });
 
@@ -89,6 +120,20 @@ api.MapPost("/documents/{id}/rename", async (string id, RenameDocument request, 
     }
     catch (ArgumentException) { return BadName(); }
     catch (FileNotFoundException) { return Results.NotFound(); }
+    catch (IOException e) { return Results.Conflict(new { error = e.Message }); }
+});
+
+api.MapPost("/documents/{id}/move", async (string id, MoveDocument request, IDocumentStore store, IEditorService editor, CancellationToken ct) =>
+{
+    if (await store.GetAsync(id, ct) is null) return Results.NotFound();
+    if (editor.IsOpen(id)) return StillOpen();
+    try
+    {
+        return Results.Ok(await store.MoveAsync(id, request.Folder ?? "", ct));
+    }
+    catch (ArgumentException e) { return Results.BadRequest(new { error = e.Message }); }
+    catch (FileNotFoundException) { return Results.NotFound(); }
+    catch (DirectoryNotFoundException e) { return Results.NotFound(new { error = e.Message }); }
     catch (IOException e) { return Results.Conflict(new { error = e.Message }); }
 });
 
@@ -111,8 +156,8 @@ api.MapGet("/documents/{id}", async (string id, IDocumentStore store, Cancellati
     await store.GetAsync(id, ct) is { } doc ? Results.Ok(doc) : Results.NotFound());
 
 api.MapGet("/documents/{id}/download", async (string id, IDocumentStore store, CancellationToken ct) =>
-    await store.OpenReadAsync(id, ct) is { } stream
-        ? Results.File(stream, "application/octet-stream", id)
+    await store.GetAsync(id, ct) is { } doc && await store.OpenReadAsync(id, ct) is { } stream
+        ? Results.File(stream, "application/octet-stream", doc.FileName)
         : Results.NotFound());
 
 api.MapGet("/documents/{id}/versions", async (string id, IDocumentStore store, CancellationToken ct) =>
@@ -131,7 +176,7 @@ app.MapGet("/editor-files/{id}", async (string id, long expires, string? sig, Fi
 {
     if (!links.IsValid(id, expires, sig)) return Results.Unauthorized();
     return await store.OpenReadAsync(id, ct) is { } stream
-        ? Results.File(stream, "application/octet-stream", id)
+        ? Results.File(stream, "application/octet-stream", id.Split(FileSystemDocumentStore.IdSeparator)[^1])
         : Results.NotFound();
 }).WithMetadata(new SkipAccessCheck());
 
@@ -159,6 +204,30 @@ static string FileNameFor(string? name, string extension)
     return $"{trimmed}.{extension}";
 }
 
+// Runs a folder change and turns the store's refusals into answers the page can show.
+static async Task<IResult> FolderResult(Func<Task<IResult>> change)
+{
+    try { return await change(); }
+    catch (ArgumentException e) { return Results.BadRequest(new { error = e.Message }); }
+    catch (DirectoryNotFoundException e) { return Results.NotFound(new { error = e.Message }); }
+    catch (IOException e) { return Results.Conflict(new { error = e.Message }); }
+}
+
+// Whether someone has a document open in this folder or any folder inside it.
+static async Task<bool> AnyOpenIn(string? folder, IDocumentStore store, IEditorService editor, CancellationToken ct)
+{
+    if (string.IsNullOrEmpty(folder)) return false;
+    return (await store.ListAsync(ct)).Any(d =>
+        (string.Equals(d.Folder, folder, StringComparison.OrdinalIgnoreCase)
+         || d.Folder.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase))
+        && editor.IsOpen(d.Id));
+}
+
+static IResult StillOpenIn() => Results.Conflict(new
+{
+    error = "Someone has a document in this folder open. Close it, wait a few seconds and try again.",
+});
+
 static IResult BadName() => Results.BadRequest(new { error = "That name can't be used." });
 
 static IResult StillOpen() => Results.Conflict(new
@@ -166,7 +235,15 @@ static IResult StillOpen() => Results.Conflict(new
     error = "Someone has this document open. Close it, wait a few seconds and try again.",
 });
 
-public sealed record NewDocument(string? Name, string? Type);
+public sealed record NewDocument(string? Name, string? Type, string? Folder = null);
+
+public sealed record MoveDocument(string? Folder);
+
+public sealed record NewFolder(string? Parent, string? Name);
+
+public sealed record RenameFolder(string? Path, string? Name);
+
+public sealed record MoveFolder(string? Path, string? Parent);
 
 public sealed record RenameDocument(string? Name);
 
