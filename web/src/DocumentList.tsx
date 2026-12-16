@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type DocumentInfo, type FolderInfo, type NewType } from './api'
 import { Dialog } from './Dialog'
+import { dragProps, useDropTarget } from './dnd'
 import { ImportDialog } from './ImportDialog'
+import { ACCEPT, byName, folderLabel, isInside, TOP, type Library } from './library'
 import { editHref, folderHref } from './route'
-
-const ACCEPT = '.docx,.xlsx,.pptx,.odt,.ods,.odp,.doc,.xls,.ppt,.rtf,.txt,.csv,.pdf'
 
 const kindLabel: Record<string, string> = {
   docx: 'Document', doc: 'Document', odt: 'Document', rtf: 'Document', txt: 'Text',
@@ -13,8 +13,6 @@ const kindLabel: Record<string, string> = {
 }
 
 const newLabel: Record<NewType, string> = { docx: 'document', xlsx: 'spreadsheet', pptx: 'slides' }
-
-const TOP = 'All documents'
 
 type Asking =
   | { kind: 'new'; type: NewType }
@@ -37,34 +35,12 @@ function formatDate(iso: string) {
   return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-/** "Finances/Taxes" reads as "Finances › Taxes"; the top of the library has its own name. */
-const folderLabel = (path: string) => (path ? path.split('/').join(' › ') : TOP)
-
-const isInside = (path: string, folder: string) =>
-  path.toLowerCase() === folder.toLowerCase() || path.toLowerCase().startsWith(folder.toLowerCase() + '/')
-
-const byName = (a: { name: string }, b: { name: string }) =>
-  a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true })
-
-export function DocumentList({ folder }: { folder: string }) {
-  const [docs, setDocs] = useState<DocumentInfo[] | null>(null)
-  const [folders, setFolders] = useState<FolderInfo[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const [uploading, setUploading] = useState(false)
+export function DocumentList({ folder, library }: { folder: string; library: Library }) {
+  const { docs, folders, error, setError, load } = library
   const [filter, setFilter] = useState('')
   const [asking, setAsking] = useState<Asking | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
-
-  const load = useCallback(() => {
-    Promise.all([api.list(), api.folders()])
-      .then(([d, f]) => {
-        setDocs(d)
-        setFolders(f)
-      })
-      .catch((e: Error) => setError(e.message))
-  }, [])
-
-  useEffect(load, [load])
+  const uploading = library.progress !== null
 
   // A tap anywhere else closes an open menu.
   useEffect(() => {
@@ -119,17 +95,8 @@ export function DocumentList({ folder }: { folder: string }) {
 
   async function onFiles(files: FileList | null) {
     if (!files?.length) return
-    setUploading(true)
-    setError(null)
-    try {
-      for (const file of Array.from(files)) await api.upload(file, folder)
-      load()
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setUploading(false)
-      if (fileInput.current) fileInput.current.value = ''
-    }
+    await library.upload(folder, { folders: [], files: Array.from(files).map((file) => ({ file, folder: '' })) })
+    if (fileInput.current) fileInput.current.value = ''
   }
 
   const here = folders.find((f) => f.path === folder)
@@ -160,11 +127,11 @@ export function DocumentList({ folder }: { folder: string }) {
       </section>
 
       <nav className="crumbs" aria-label="Folders">
-        {folder ? <a href={folderHref('')}>{TOP}</a> : <span aria-current="page">{TOP}</span>}
+        {folder ? <Crumb path="" name={TOP} library={library} /> : <span aria-current="page">{TOP}</span>}
         {crumbs.map((c, i) => (
           <span key={c.path}>
             <span className="sep" aria-hidden="true">›</span>
-            {i === crumbs.length - 1 ? <span aria-current="page">{c.name}</span> : <a href={folderHref(c.path)}>{c.name}</a>}
+            {i === crumbs.length - 1 ? <span aria-current="page">{c.name}</span> : <Crumb path={c.path} name={c.name} library={library} />}
           </span>
         ))}
       </nav>
@@ -201,7 +168,17 @@ export function DocumentList({ folder }: { folder: string }) {
         />
       </div>
 
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+      {library.progress && <p className="muted" role="status">{library.progress} Keep this page open.</p>}
+      {library.problems.length > 0 && (
+        <div className="problems" role="alert">
+          <p>{library.problems.length === 1 ? 'One thing was' : `${library.problems.length} things were`} left out:</p>
+          <ul>
+            {library.problems.map((p, i) => <li key={i}>{p}</li>)}
+          </ul>
+          <button type="button" className="secondary" onClick={library.dismissProblems}>OK</button>
+        </div>
+      )}
       {docs === null && !error && <p className="muted">Loading…</p>}
       {missing && !query && (
         <p className="muted">
@@ -219,8 +196,8 @@ export function DocumentList({ folder }: { folder: string }) {
 
       <ul className="docs">
         {shownFolders.map((f) => (
-          <li key={`folder:${f.path}`}>
-            <a href={folderHref(f.path)} className="doc" onClick={() => setFilter('')}>
+          <FolderRow key={`folder:${f.path}`} path={f.path} library={library}>
+            <a href={folderHref(f.path)} className="doc" onClick={() => setFilter('')} {...dragProps({ kind: 'folder', path: f.path, parent: f.parent })}>
               <span className="badge folder" aria-hidden="true">
                 <svg width="20" height="16" viewBox="0 0 20 16"><path d="M1 3a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="currentColor" /></svg>
               </span>
@@ -240,11 +217,11 @@ export function DocumentList({ folder }: { folder: string }) {
                 <button onClick={(e) => ask({ kind: 'deleteFolder', folder: f }, e.currentTarget)}>Remove</button>
               </div>
             </details>
-          </li>
+          </FolderRow>
         ))}
         {shownDocs.map((d) => (
           <li key={d.id}>
-            <a href={editHref(d.id)} className="doc">
+            <a href={editHref(d.id)} className="doc" {...dragProps({ kind: 'doc', id: d.id, folder: d.folder })}>
               <span className={`badge ${d.extension}`}>{d.extension.toUpperCase()}</span>
               <span className="doc-main">
                 <span className="doc-name">{d.name}</span>
@@ -267,6 +244,8 @@ export function DocumentList({ folder }: { folder: string }) {
           </li>
         ))}
       </ul>
+
+      {!missing && <p className="muted drag-tip">Drag files or folders here from your computer, or drag things onto a folder to move them.</p>}
 
       <footer>
         <span>Kept at home, part of Orange Castle.</span>
@@ -342,6 +321,16 @@ export function DocumentList({ folder }: { folder: string }) {
       )}
     </main>
   )
+}
+
+function Crumb({ path, name, library }: { path: string; name: string; library: Library }) {
+  const target = useDropTarget(path, library)
+  return <a href={folderHref(path)} className={target.over ? 'over' : undefined} {...target.drop}>{name}</a>
+}
+
+function FolderRow({ path, library, children }: { path: string; library: Library; children: ReactNode }) {
+  const target = useDropTarget(path, library)
+  return <li className={target.over ? 'over' : undefined} {...target.drop}>{children}</li>
 }
 
 /** "3 documents, 1 folder" for what's directly in a folder. */

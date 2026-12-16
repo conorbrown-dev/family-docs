@@ -7,6 +7,10 @@ ONLYOFFICE Docs) does the editing in the browser, on a computer or a phone.
 
 ## What works now
 
+- A sidebar with folders that expand to show what's in them.
+- Drag documents and folders onto a folder to move them, or drag files and whole
+  folders in from the computer to upload them. Nothing already there is replaced.
+  Dragging needs a mouse; on a phone, use *Move to…* and *Upload*.
 - Folders: make them, put folders inside folders, rename them, move them, and remove
   empty ones (see [Folders](#folders)).
 - Browse the library folder by folder, newest documents first, with a search that
