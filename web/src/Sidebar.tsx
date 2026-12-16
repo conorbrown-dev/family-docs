@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { DocumentInfo, FolderInfo } from './api'
 import { dragProps, useDropTarget } from './dnd'
+import { FileIcon, FolderIcon } from './Icons'
 import { byName, TOP, type Library } from './library'
 import { editHref, folderHref } from './route'
 
@@ -105,6 +106,7 @@ function FolderNode({ folder, tree }: { folder: FolderInfo; tree: Tree }) {
           onClick={tree.onNavigate}
           {...dragProps({ kind: 'folder', path: folder.path, parent: folder.parent })}
         >
+          <FolderIcon open={isOpen} />
           {folder.name}
         </a>
       </div>
@@ -117,8 +119,9 @@ function DocNode({ doc }: { doc: DocumentInfo }) {
   return (
     <li>
       <div className="tree-row">
-        <span className={`dot-kind badge-color ${doc.extension}`} aria-hidden="true" />
+        <span className="chevron-space" />
         <a href={editHref(doc.id)} title={doc.fileName} {...dragProps({ kind: 'doc', id: doc.id, folder: doc.folder })}>
+          <FileIcon extension={doc.extension} />
           {doc.name}
         </a>
       </div>

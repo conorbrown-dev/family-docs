@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type DocumentInfo, type FolderInfo, type NewType } from './api'
 import { Dialog } from './Dialog'
 import { dragProps, useDropTarget } from './dnd'
+import { FileIcon, FolderIcon } from './Icons'
 import { ImportDialog } from './ImportDialog'
 import { ACCEPT, byName, folderLabel, isInside, TOP, type Library } from './library'
 import { editHref, folderHref } from './route'
@@ -198,9 +199,7 @@ export function DocumentList({ folder, library }: { folder: string; library: Lib
         {shownFolders.map((f) => (
           <FolderRow key={`folder:${f.path}`} path={f.path} library={library}>
             <a href={folderHref(f.path)} className="doc" onClick={() => setFilter('')} {...dragProps({ kind: 'folder', path: f.path, parent: f.parent })}>
-              <span className="badge folder" aria-hidden="true">
-                <svg width="20" height="16" viewBox="0 0 20 16"><path d="M1 3a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2z" fill="currentColor" /></svg>
-              </span>
+              <FolderIcon />
               <span className="doc-main">
                 <span className="doc-name">{f.name}</span>
                 <span className="muted">
@@ -222,7 +221,7 @@ export function DocumentList({ folder, library }: { folder: string; library: Lib
         {shownDocs.map((d) => (
           <li key={d.id}>
             <a href={editHref(d.id)} className="doc" {...dragProps({ kind: 'doc', id: d.id, folder: d.folder })}>
-              <span className={`badge ${d.extension}`}>{d.extension.toUpperCase()}</span>
+              <FileIcon extension={d.extension} />
               <span className="doc-main">
                 <span className="doc-name">{d.name}</span>
                 <span className="muted">

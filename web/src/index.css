@@ -116,19 +116,18 @@ button.secondary:hover:not(:disabled) { border-color: rgb(255 145 56 / 0.45); bo
   background: rgb(255 145 56 / 0.12); color: var(--orange); box-shadow: none;
 }
 
-.badge {
-  flex: none; width: 3.4rem; text-align: center; font-size: 0.68rem; font-weight: 700;
-  letter-spacing: 0.04em; padding: 0.4rem 0; border-radius: 9px; border: 1px solid currentColor;
-  --kind: #c9c6d4; color: var(--kind); background: color-mix(in srgb, var(--kind) 12%, transparent);
+.icon {
+  flex: none; width: 2.25rem; height: 2.25rem; fill: none; stroke: var(--kind, #c9c6d4);
+  stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
 }
-.badge.docx, .badge.doc, .badge.odt, .badge.rtf, .badge.txt,
-.badge-color.docx, .badge-color.doc, .badge-color.odt, .badge-color.rtf, .badge-color.txt { --kind: #8ab4ff; }
-.badge.xlsx, .badge.xls, .badge.ods, .badge.csv,
-.badge-color.xlsx, .badge-color.xls, .badge-color.ods, .badge-color.csv { --kind: #7ddc9a; }
-.badge.pptx, .badge.ppt, .badge.odp,
-.badge-color.pptx, .badge-color.ppt, .badge-color.odp { --kind: var(--orange); }
-.badge.pdf, .badge-color.pdf { --kind: #ff8a80; }
-.badge.folder { --kind: #f2c46d; display: flex; justify-content: center; align-items: center; padding: 0.3rem 0; }
+.icon .page-shape { fill: color-mix(in srgb, var(--kind, #c9c6d4) 16%, transparent); }
+.icon.docx, .icon.doc, .icon.odt, .icon.rtf { --kind: #8ab4ff; }
+.icon.xlsx, .icon.xls, .icon.ods, .icon.csv { --kind: #7ddc9a; }
+.icon.pptx, .icon.ppt, .icon.odp { --kind: var(--orange); }
+.icon.pdf { --kind: #ff8a80; }
+.icon.folder { --kind: #f2c46d; }
+.tree-row .icon { width: 1.1rem; height: 1.1rem; margin-right: 0.4rem; vertical-align: -0.22rem; stroke-width: 1.7; }
+.chevron-space { flex: none; width: 1.4rem; }
 
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-bottom: 0.9rem; color: var(--muted); font-size: 0.95rem; }
 .crumbs a { color: var(--muted); text-decoration: none; }
@@ -201,7 +200,6 @@ button.chevron {
 button.chevron:hover:not(:disabled) { color: var(--orange); box-shadow: none; }
 button.chevron[aria-expanded='true'] { transform: rotate(90deg); }
 .tree-empty { margin-top: 0; margin-bottom: 0; color: var(--dim); font-size: 0.8rem; }
-.dot-kind { flex: none; width: 0.45rem; height: 0.45rem; margin: 0 0.475rem; border-radius: 50%; background: var(--kind, #c9c6d4); }
 
 .tree-row.over, .docs li.over { border-color: var(--orange); background: rgb(255 145 56 / 0.18); }
 .crumbs a.over { color: var(--orange); outline: 2px dashed var(--orange); outline-offset: 3px; }
