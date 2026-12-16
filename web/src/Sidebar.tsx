@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DocumentInfo, FolderInfo } from './api'
 import { dragProps, useDropTarget } from './dnd'
 import { FileIcon, FolderIcon } from './Icons'
@@ -24,6 +24,8 @@ interface Tree {
   open: Set<string>
   setOpen: (path: string, open: boolean) => void
   onNavigate: () => void
+  /** A folder clicked in the tree, which has already been opened or closed by that click. */
+  clicked: { current: string | null }
 }
 
 export function Sidebar({ library, current, shown, onNavigate }: {
@@ -35,9 +37,15 @@ export function Sidebar({ library, current, shown, onNavigate }: {
 }) {
   const [open, setOpenSet] = useState(stored)
 
+  const clicked = useRef<string | null>(null)
+
   // The folder on the page is always visible in the tree.
   useEffect(() => {
-    setOpenSet((was) => new Set([...was, ...andAbove(current)]))
+    // Reached by clicking it here: leave it open or closed as the click did.
+    const shownNow = andAbove(current)
+    if (clicked.current === current) shownNow.pop()
+    clicked.current = null
+    setOpenSet((was) => new Set([...was, ...shownNow]))
   }, [current])
 
   useEffect(() => {
@@ -57,7 +65,7 @@ export function Sidebar({ library, current, shown, onNavigate }: {
     })
 
   const top = useDropTarget('', library)
-  const tree: Tree = { library, current, open, setOpen, onNavigate }
+  const tree: Tree = { library, current, open, setOpen, onNavigate, clicked }
 
   return (
     <nav id="sidebar" className={`sidebar${shown ? ' shown' : ''}`} aria-label="Library">
@@ -103,7 +111,13 @@ function FolderNode({ folder, tree }: { folder: FolderInfo; tree: Tree }) {
         <a
           href={folderHref(folder.path)}
           aria-current={current ? 'page' : undefined}
-          onClick={tree.onNavigate}
+          onClick={(e) => {
+            // Opening it in a new tab leaves this tree alone.
+            if (e.ctrlKey || e.metaKey || e.shiftKey) return
+            if (!current) tree.clicked.current = folder.path
+            tree.setOpen(folder.path, !isOpen)
+            tree.onNavigate()
+          }}
           {...dragProps({ kind: 'folder', path: folder.path, parent: folder.parent })}
         >
           <FolderIcon open={isOpen} />
